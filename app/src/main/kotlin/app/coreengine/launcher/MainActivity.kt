@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import build.amphora.sdk.AmphoraSdk
 import build.amphora.sdk.library.AddResult
+import build.amphora.sdk.engine.RuntimeState
 import build.amphora.sdk.library.Game
 import build.amphora.sdk.session.LaunchPresentation
 import build.amphora.sdk.session.LaunchResult
@@ -176,7 +177,7 @@ class MainActivity : ComponentActivity() {
             try {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     combine(engine.runtime.state, engine.sessions.state, ::Pair).collect { (runtime, session) ->
-                        status.text = "Runtime: $runtime\nSesi: $session"
+                        status.text = "CoreEngine Runtime\n${describeRuntimeState(runtime)}\nSesi: $session"
                         refreshButtonStates(engine)
                     }
                 }
@@ -189,12 +190,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun describeRuntimeState(state: RuntimeState): String = when (state) {
+        RuntimeState.Checking -> "Memeriksa instalasi…"
+        is RuntimeState.Missing ->
+            "Belum terpasang\nArsip: ${state.artifact.archiveName}\nArsip lokal cocok: ${state.sideloaded}"
+        is RuntimeState.Working ->
+            "Memasang: ${state.phase.label} (${state.done}/${state.total})"
+        is RuntimeState.Ready -> "SIAP: ${state.runtime.manifest.name}"
+        is RuntimeState.Failed ->
+            "GAGAL: ${state.error.message}\nArsip: ${state.artifact.archiveName}"
+    }
+
     private fun refreshButtonStates(engine: AmphoraSdk) {
         val runtime = engine.runtime.state.value
         val session = engine.sessions.state.value
-        installButton.isEnabled = runtime !is build.amphora.sdk.engine.RuntimeState.Ready
-        launchButton.isEnabled =
-            runtime is build.amphora.sdk.engine.RuntimeState.Ready && selectedGame != null
+        installButton.isEnabled = runtime !is RuntimeState.Ready && runtime !is RuntimeState.Working
+        launchButton.isEnabled = runtime is RuntimeState.Ready && selectedGame != null
         endButton.isEnabled = session is build.amphora.sdk.session.SessionState.Live
     }
 
@@ -224,9 +235,13 @@ class MainActivity : ComponentActivity() {
                         check(temporary.renameTo(target)) { "Tidak dapat menyiapkan arsip runtime" }
                     }
                 }
+                check(target.isFile && target.length() == engine.recipe.runtime.size) {
+                    "Arsip lokal tidak cocok: ditemukan ${target.length()} byte, recipe meminta ${engine.recipe.runtime.size} byte"
+                }
+                status.text = "Arsip CoreEngine cocok. SDK sedang memverifikasi dan memasang runtime…"
                 engine.runtime.install()
             } catch (error: Throwable) {
-                showSdkError("Gagal menyiapkan runtime", error)
+                showSdkError("Gagal menyiapkan/memasang runtime", error)
             }
         }
     }
