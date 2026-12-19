@@ -2,88 +2,76 @@
 
 Date: 2026-12-20
 
-## Decision
+## Decision and pinned dependency
 
-Use the upstream Amphora Android SDK as a third-party source dependency, with
-the user's approval. Keep the Launcher app identity and CoreEngine runtime
-separate from the upstream Amphora product.
+The user approved using the Amphora Android SDK as an Apache-2.0 third-party dependency. The Launcher repository remains a separate CoreEngine application.
 
-Pinned upstream:
-- Repository: https://github.com/amphora-dev/amphora
-- Commit: `df61e99140e41682e1343a86806716572c8ac4ee`
+- Upstream: https://github.com/amphora-build/amphora
+- Immutable source pin: 58899d9e87032462346dccfdf8b8984cffacbc69
 - License: Apache-2.0
-- SDK module: `:sdk`
-- UI module required by SDK: `:ui`
+- Modules consumed: :sdk, :core, and :ui through the upstream Gradle project
+- App module: this repository's app/
 
-The upstream README describes `:sdk` as an embeddable Android AAR. The source
-module currently depends on `:ui`, AndroidX, Kotlin serialization, and
-`org.tukaani:xz`. The upstream repository uses an included Gradle build
-(`build-logic`) and a version catalog, so this is not yet a drop-in Maven
-Central dependency. The reproducible initial integration should check out the
-pinned upstream commit and include its `:sdk` and `:ui` Gradle projects.
+The current upstream SDK is not a simple standalone Maven Central dependency. Its SDK uses a Rust :core module (UniFFI + libamphora_core.so), :ui, Gradle convention plugins, and the upstream version catalog. CI therefore checks out the exact upstream commit and builds the CoreEngine app module in that pinned Gradle workspace. No Amphora fork or floating branch dependency is used.
 
-## Verified SDK behavior
+## Implemented host integration
 
-1. `AmphoraSdk.get(context)` constructs a singleton SDK instance.
-2. The SDK loads `amphora/recipe.json` from its own assets.
-3. `RuntimeManager` uses the recipe's fixed `RuntimeArtifact` for download,
-   SHA-256 verification, extraction, and manifest checks.
-4. The public API exposes runtime, game library, prefixes, settings, sessions,
-   and logs.
-5. The upstream sample recipe points to an Amphora Engine release. It must be
-   replaced at build time with metadata generated from the CoreEngine runtime
-   artifact; otherwise the app would install the wrong runtime.
+The app calls the SDK's public API:
 
-Relevant upstream source files:
-- `sdk/src/main/kotlin/app/amphora/sdk/AmphoraSdk.kt`
-- `sdk/src/main/kotlin/app/amphora/sdk/engine/Recipe.kt`
-- `sdk/src/main/kotlin/app/amphora/sdk/engine/RuntimeManager.kt`
-- `sdk/src/main/kotlin/app/amphora/sdk/internal/engine/RuntimeInstaller.kt`
-- `sdk/src/main/assets/amphora/recipe.json`
+- AmphoraSdk.get(applicationContext)
+- sdk.runtime.install() and sdk.runtime.state
+- sdk.library.add(File(exePath))
+- sdk.sessions.launch(LaunchTarget.Play(game), LaunchPresentation(hostActivity))
+- sdk.sessions.end()
 
-## CoreEngine runtime compatibility
+The SDK owns the runtime installer, Wine process, game window/session, and input/audio integration. The app does not reimplement those internals.
 
-The CoreEngine packaging script `scripts/runtime.sh` already emits
-`amphora-runtime.json` and a `runtime.env` containing the runtime name,
-archive name, SHA-256, compressed size, file count, and extracted byte count.
-The archive layout is intentionally shaped for the Amphora SDK installer:
-Wine loader, wineserver, FEX modules, DXVK, vkd3d-proton, graphics libraries,
-fonts, and the runtime manifest.
+## CoreEngine recipe injection
 
-This makes recipe adaptation plausible, but it is not proof of full runtime
-compatibility. The SDK's `RuntimeInstaller` validates manifest format, name,
-ABI, file/byte totals, and required paths. A CI compatibility gate must parse
-the actual CoreEngine artifact and compare all those fields before packaging
-the APK.
+The upstream SDK loads amphora/recipe.json from its assets. Its runtime artifact is fixed by that recipe, so leaving the upstream recipe unchanged would install the wrong runtime.
 
-## Graphics blocker — Mali-G57
+scripts/prepare_runtime_recipe.py now:
+1. Reads CoreEngine's released runtime.env.
+2. Verifies the downloaded archive SHA-256 and compressed size.
+3. Reads the root amphora-runtime.json from the tar.xz archive.
+4. Verifies target, ABI, runtime name, regular-file count, and extracted byte count against both the manifest and runtime.env.
+5. Checks the Wine loader, wineserver, and non-Adreno Vulkan wrapper paths.
+6. Rewrites the SDK recipe to point at the CoreEngine rolling release URL and clears upstream per-game fixes that have not been validated against this runtime.
 
-The upstream README says the verified Vulkan path is Mesa Turnip on Adreno
-devices. CoreEngine's current Android packaging script stages
-`lib/libvulkan_freedreno.so` as the Vulkan driver. That is a Qualcomm path,
-not a Mali-G57 Vulkan driver.
+The recipe keeps the upstream Wine Mono add-on pin. Components are derived from the runtime manifest and known CoreEngine audio packaging.
 
-Therefore:
-- Never force-load Turnip on Mali.
-- Do not claim Mali-G57 game compatibility from an APK build or runtime archive.
-- A Mali-compatible graphics backend/fallback and device-level validation are
-  required before marking Windows game launch as supported on the target device.
+## CI integration
 
-## Implementation sequence
+.github/workflows/android-apk.yml checks out this repository and the pinned Amphora source, installs Java 21, Android API 37 / NDK r29, and Rust 1.100.1, then attaches app/ as a :launcher module in the upstream Gradle workspace. It builds :launcher:assembleDebug and uploads the APK as a 14-day Actions artifact.
 
-1. Pin and fetch the upstream SDK source and license notices.
-2. Add a controlled CoreEngine recipe-generation step from the actual
-   CoreEngine `runtime.env` and archive.
-3. Add CI checks for SDK manifest compatibility, SHA-256, ABI, required files,
-   and recipe/runtime identity.
-4. Implement the CoreEngine-branded launcher shell using only public SDK APIs.
-5. Add graphics capability detection and a safe unsupported-GPU state; never
-   route Mali through Turnip.
-6. Build and test the APK. Physical game execution remains a separate gate.
+The workflow requires these public assets to exist in CoreEngine's runtime-latest release:
+- coreengine-runtime.tar.xz
+- runtime.env
 
-## Current limitations
+A successful workflow run is the first build proof. No APK build result is claimed before Actions completes.
 
-- No Android app source or Gradle build has been added to this repository yet.
-- No APK has been built.
-- No CoreEngine runtime has been installed through the SDK in this app.
-- Mali-G57 graphics execution is not validated.
+## Graphics and device validation gate
+
+The runtime contains Turnip/Freedreno and a non-Adreno Vulkan wrapper. The recipe-generation script rejects a runtime that lacks the wrapper, preventing a Turnip-only package from being presented as a Mali-targeted build.
+
+This structural check does not establish Vulkan correctness on Mali-G57. The following are still required before claiming game compatibility:
+- verify the SDK's non-Adreno driver routing selects the wrapper on Mali-G57;
+- install and launch on the target physical device;
+- verify first-frame presentation, touch/gamepad input, audio, suspend/resume, and clean session exit;
+- run at least one real Windows game from the target device.
+
+## Current status
+
+Implemented in source:
+- Android host module and public SDK API calls.
+- Pinned upstream SDK source integration in CI.
+- CoreEngine runtime recipe generation and archive integrity checks.
+- Debug APK build workflow.
+
+Not yet evidenced:
+- successful CI APK build;
+- runtime-latest release availability at build time;
+- physical Mali-G57 Vulkan/session validation;
+- real Windows game launch on the target device.
+
+Do not describe the APK as game-capable until those validation gates pass.
