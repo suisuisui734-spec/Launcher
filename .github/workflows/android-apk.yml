@@ -1,0 +1,79 @@
+name: CoreEngine Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "scripts/**"
+      - ".github/workflows/android-apk.yml"
+      - "README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coreengine-launcher-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Launcher
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Amphora SDK source
+        uses: actions/checkout@v4
+        with:
+          repository: amphora-build/amphora
+          ref: 58899d9e87032462346dccfdf8b8984cffacbc69
+          path: amphora
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Rust for the SDK native core
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: aarch64-linux-android
+
+      - name: Download and validate CoreEngine runtime release
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-runtime
+          base="https://github.com/suisuisui734-spec/CoreEngine/releases/download/runtime-latest"
+          curl -fL --retry 3 "$base/runtime.env" -o .ci-runtime/runtime.env
+          curl -fL --retry 3 "$base/coreengine-runtime.tar.xz" -o .ci-runtime/coreengine-runtime.tar.xz
+          python3 scripts/prepare_runtime_recipe.py \
+            --recipe amphora/sdk/src/main/assets/amphora/recipe.json \
+            --runtime-env .ci-runtime/runtime.env \
+            --archive .ci-runtime/coreengine-runtime.tar.xz
+
+      - name: Attach CoreEngine host module to the SDK build
+        run: |
+          set -euo pipefail
+          cp -a app amphora/coreengine-launcher-app
+          cat >> amphora/settings.gradle.kts <<'EOF'
+
+          // CoreEngine Launcher host module; consumes the pinned SDK public API.
+          include(":launcher")
+          project(":launcher").projectDir = file("coreengine-launcher-app")
+          EOF
+
+      - name: Build debug APK
+        working-directory: amphora
+        run: ./gradlew --no-daemon --stacktrace :launcher:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: coreengine-launcher-debug
+          path: amphora/coreengine-launcher-app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
