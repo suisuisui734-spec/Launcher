@@ -26,7 +26,13 @@ The app calls the SDK's public API:
 
 The SDK owns the runtime installer, Wine process, game window/session, and input/audio integration. The app does not reimplement those internals.
 
-## CoreEngine recipe injection
+## Runtime is bundled into the APK
+
+The upstream SDK supports side-loading a runtime archive named exactly <runtime-name>.tar.xz from the app's external files directory. The build script validates CoreEngine's archive and copies it into the app's assets using the name from runtime.env. On install, the app copies that asset to getExternalFilesDir(null), then invokes sdk.runtime.install(). The SDK's normal runtime install path performs checksum, manifest, and extraction verification; the app does not bypass the SDK installer.
+
+This makes the first runtime installation offline after the APK has been built. The archive adds approximately 84 MiB to the APK. The build itself still downloads the runtime-latest release assets.
+
+## CoreEngine recipe injection and validation
 
 The upstream SDK loads amphora/recipe.json from its assets. Its runtime artifact is fixed by that recipe, so leaving the upstream recipe unchanged would install the wrong runtime.
 
@@ -36,7 +42,8 @@ scripts/prepare_runtime_recipe.py now:
 3. Reads the root amphora-runtime.json from the tar.xz archive.
 4. Verifies target, ABI, runtime name, regular-file count, and extracted byte count against both the manifest and runtime.env.
 5. Checks the Wine loader, wineserver, and non-Adreno Vulkan wrapper paths.
-6. Rewrites the SDK recipe to point at the CoreEngine rolling release URL and clears upstream per-game fixes that have not been validated against this runtime.
+6. Rewrites the SDK recipe to point at the CoreEngine runtime and clears upstream per-game fixes that have not been validated against this runtime.
+7. Copies the validated archive into the launcher app assets under the SDK-required filename.
 
 The recipe keeps the upstream Wine Mono add-on pin. Components are derived from the runtime manifest and known CoreEngine audio packaging.
 
@@ -48,7 +55,7 @@ The workflow requires these public assets to exist in CoreEngine's runtime-lates
 - coreengine-runtime.tar.xz
 - runtime.env
 
-A successful workflow run is the first build proof. No APK build result is claimed before Actions completes.
+The rolling runtime release now publishes automatically after a successful build or an update to its publishing workflow. A successful Launcher workflow run is the APK build proof. No APK build result is claimed before Actions completes.
 
 ## Graphics and device validation gate
 
@@ -66,11 +73,11 @@ Implemented in source:
 - Android host module and public SDK API calls.
 - Pinned upstream SDK source integration in CI.
 - CoreEngine runtime recipe generation and archive integrity checks.
+- Offline runtime archive bundling in APK assets and SDK sideload installation path.
 - Debug APK build workflow.
 
 Not yet evidenced:
 - successful CI APK build;
-- runtime-latest release availability at build time;
 - physical Mali-G57 Vulkan/session validation;
 - real Windows game launch on the target device.
 
