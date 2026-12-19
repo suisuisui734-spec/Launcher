@@ -5,6 +5,10 @@ plugins {
 android {
     namespace = "app.coreengine.launcher"
 
+    androidResources {
+        noCompress += "xz"
+    }
+
     defaultConfig {
         applicationId = "app.coreengine.launcher"
         versionCode = 1
