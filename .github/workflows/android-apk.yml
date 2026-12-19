@@ -61,7 +61,8 @@ jobs:
           python3 scripts/prepare_runtime_recipe.py \
             --recipe amphora/sdk/src/main/assets/amphora/recipe.json \
             --runtime-env .ci-runtime/runtime.env \
-            --archive .ci-runtime/coreengine-runtime.tar.xz
+            --archive .ci-runtime/coreengine-runtime.tar.xz \
+            --assets-dir app/src/main/assets
 
       - name: Attach CoreEngine host module to the SDK build
         run: |
