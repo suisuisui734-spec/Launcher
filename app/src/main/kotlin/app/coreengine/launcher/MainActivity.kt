@@ -61,11 +61,11 @@ class MainActivity : ComponentActivity() {
             }.also(content::addView)
 
         content.addView(TextView(this).apply {
-            text = "COREENGINE"
+            text = "LAUNCHER"
             textSize = 25f
         })
         content.addView(TextView(this).apply {
-            text = "Windows game runtime for Android ARM64"
+            text = "Amphora SDK host • CoreEngine runtime"
             textSize = 14f
         })
 
