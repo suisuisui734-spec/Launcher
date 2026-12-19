@@ -43,8 +43,8 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android preview platform and pinned NDK
-        run: sdkmanager --channel=3 "platforms;android-37" "ndk;29.0.14206865"
+      - name: Install Android API 36 and pinned NDK
+        run: sdkmanager "platforms;android-36" "ndk;29.0.14206865"
 
       - name: Install the SDK-pinned Rust toolchain
         working-directory: amphora/core
@@ -68,6 +68,12 @@ jobs:
         run: |
           set -euo pipefail
           cp -a app amphora/coreengine-launcher-app
+          # API 37 is not yet published in Google's SDK package index. The pinned
+          # upstream SDK targets API 36; compile against API 36 in this CI workspace.
+          sed -i 's/internal const val SDK_COMPILE = 37/internal const val SDK_COMPILE = 36/' \
+            amphora/build-logic/convention/src/main/kotlin/build/amphora/buildlogic/ConventionHelpers.kt
+          grep -q 'SDK_COMPILE = 36' \
+            amphora/build-logic/convention/src/main/kotlin/build/amphora/buildlogic/ConventionHelpers.kt
           cat >> amphora/settings.gradle.kts <<'EOF'
 
           // CoreEngine Launcher host module; consumes the pinned SDK public API.
