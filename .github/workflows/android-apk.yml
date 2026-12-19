@@ -43,8 +43,8 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android platform and pinned NDK
-        run: sdkmanager "platforms;android-37" "ndk;29.0.14206865"
+      - name: Install Android preview platform and pinned NDK
+        run: sdkmanager --channel=3 "platforms;android-37" "ndk;29.0.14206865"
 
       - name: Install the SDK-pinned Rust toolchain
         working-directory: amphora/core
