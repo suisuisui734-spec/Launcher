@@ -1,4 +1,4 @@
-# CoreEngine Launcher
+# Launcher
 
 Android application host for the independently maintained CoreEngine ARM64 runtime.
 
@@ -8,7 +8,7 @@ Android application host for the independently maintained CoreEngine ARM64 runti
 
 ## Implemented in this repository
 
-- Android application module (app/) with CoreEngine branding.
+- Android application module (app/) as the Launcher application; CoreEngine is a separately maintained runtime.
 - CoreEngine runtime archive embedded directly in the APK assets.
 - Offline first-install path: the app copies the bundled archive to its app files directory and lets the SDK verify and install it.
 - Game executable registration through the SDK library API.
@@ -27,7 +27,7 @@ The build requires the public rolling release assets from CoreEngine runtime-lat
 - coreengine-runtime.tar.xz
 - runtime.env
 
-CI verifies the archive, injects the CoreEngine recipe, and copies the exact runtime archive into app/src/main/assets under the SDK's expected runtime filename. The resulting debug APK contains the runtime and does not need to download it on first installation. The APK is uploaded as the coreengine-launcher-debug workflow artifact (14-day retention). No signing key or public app release is created by this workflow.
+CI verifies the archive, injects the CoreEngine recipe, and copies the exact runtime archive into app/src/main/assets under the SDK's expected runtime filename. The resulting debug APK contains the runtime and does not need to download it on first installation. The APK is uploaded as the launcher-sdk-debug workflow artifact (14-day retention). No signing key or public app release is created by this workflow.
 
 ## Important compatibility status
 
