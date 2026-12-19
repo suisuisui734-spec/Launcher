@@ -1,4 +1,4 @@
-name: CoreEngine Android APK
+name: Launcher Android APK
 
 on:
   workflow_dispatch:
@@ -98,7 +98,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: coreengine-launcher-debug
+          name: launcher-sdk-debug
           path: amphora/coreengine-launcher-app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
