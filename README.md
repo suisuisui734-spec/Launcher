@@ -9,24 +9,25 @@ Android application host for the independently maintained CoreEngine ARM64 runti
 ## Implemented in this repository
 
 - Android application module (app/) with CoreEngine branding.
-- SDK-backed runtime installation and state reporting.
+- CoreEngine runtime archive embedded directly in the APK assets.
+- Offline first-install path: the app copies the bundled archive to its app files directory and lets the SDK verify and install it.
 - Game executable registration through the SDK library API.
 - Game session launch/end through the SDK session API.
 - Runtime recipe generation from the CoreEngine release metadata.
 - CI validation of the runtime archive checksum, manifest, ABI, file totals, loader, wineserver, and non-Adreno Vulkan wrapper before APK packaging.
 
-The CI build checks out Amphora at the immutable commit 58899d9e87032462346dccfdf8b8984cffacbc69 (https://github.com/amphora-build/amphora/commit/58899d9e87032462346dccfdf8b8984cffacbc69) and attaches this app module to its Gradle build. This avoids maintaining a fork or silently tracking upstream's moving main branch.
+The runtime archive adds about 84 MiB to the APK before app code/resources. The build checks out Amphora at immutable commit 58899d9e87032462346dccfdf8b8984cffacbc69 (https://github.com/amphora-build/amphora/commit/58899d9e87032462346dccfdf8b8984cffacbc69) and attaches this app module to its Gradle build. No Amphora fork or floating branch dependency is used.
 
 ## Build pipeline
 
 Run Actions → CoreEngine Android APK → Run workflow.
 
-The workflow requires the public rolling release assets from CoreEngine runtime-latest (https://github.com/suisuisui-spec/CoreEngine/releases/tag/runtime-latest):
+The build requires the public rolling release assets from CoreEngine runtime-latest (https://github.com/suisuisui734-spec/CoreEngine/releases/tag/runtime-latest):
 
 - coreengine-runtime.tar.xz
 - runtime.env
 
-The workflow verifies the archive against runtime.env, checks the embedded amphora-runtime.json, injects the CoreEngine recipe into the SDK, and builds the debug APK. The resulting APK is uploaded as the coreengine-launcher-debug workflow artifact (14-day retention). No signing key or public app release is created by this workflow.
+CI verifies the archive, injects the CoreEngine recipe, and copies the exact runtime archive into app/src/main/assets under the SDK's expected runtime filename. The resulting debug APK contains the runtime and does not need to download it on first installation. The APK is uploaded as the coreengine-launcher-debug workflow artifact (14-day retention). No signing key or public app release is created by this workflow.
 
 ## Important compatibility status
 
