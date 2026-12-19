@@ -23,8 +23,10 @@ import build.amphora.sdk.session.LaunchPresentation
 import build.amphora.sdk.session.LaunchResult
 import build.amphora.sdk.session.LaunchTarget
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val sdk by lazy { AmphoraSdk.get(applicationContext) }
@@ -75,7 +77,7 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, uri))
         }
         installButton = button("Pasang runtime CoreEngine") {
-            sdk.runtime.install()
+            installBundledRuntime()
         }
 
         path = EditText(this).apply {
@@ -139,6 +141,35 @@ class MainActivity : ComponentActivity() {
                         runtime is build.amphora.sdk.engine.RuntimeState.Ready && selectedGame != null
                     endButton.isEnabled = session is build.amphora.sdk.session.SessionState.Live
                 }
+            }
+        }
+    }
+
+    private fun installBundledRuntime() {
+        lifecycleScope.launch {
+            try {
+                val archiveName = sdk.recipe.runtime.archiveName
+                val directory = requireNotNull(getExternalFilesDir(null))
+                val target = File(directory, archiveName)
+                if (!target.isFile || target.length() != sdk.recipe.runtime.size) {
+                    status.text = "Menyalin runtime bawaan APK…"
+                    withContext(Dispatchers.IO) {
+                        val temporary = File(directory, "$archiveName.part")
+                        assets.open(archiveName).use { input ->
+                            temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                        }
+                        check(temporary.length() == sdk.recipe.runtime.size) {
+                            "Ukuran runtime hasil salin tidak cocok"
+                        }
+                        if (target.exists()) check(target.delete()) { "Tidak dapat mengganti arsip runtime lama" }
+                        check(temporary.renameTo(target)) { "Tidak dapat menyiapkan arsip runtime" }
+                    }
+                }
+                // RuntimeManager detects this exact archive name in getExternalFilesDir(null)
+                // and performs its normal SHA-256, manifest, and extraction checks offline.
+                sdk.runtime.install()
+            } catch (error: Exception) {
+                status.text = "Gagal menyiapkan runtime: ${error.message ?: error.javaClass.simpleName}"
             }
         }
     }
