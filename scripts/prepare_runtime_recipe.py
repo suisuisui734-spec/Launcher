@@ -103,7 +103,7 @@ def main() -> None:
     recipe["runtime"] = {
         "name": env["RUNTIME_NAME"],
         "url": (
-            "https://github.com/suisuisui-spec/CoreEngine/releases/download/"
+            "https://github.com/suisuisui734-spec/CoreEngine/releases/download/"
             "runtime-latest/coreengine-runtime.tar.xz"
         ),
         "sha256": actual_hash,
