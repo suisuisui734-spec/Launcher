@@ -64,6 +64,10 @@ def main() -> None:
         if manifest_stream is None:
             raise SystemExit("Could not read runtime manifest")
         manifest = json.load(manifest_stream)
+        member_names = {item.name.lstrip("./") for item in archive.getmembers()}
+        for required_path in (manifest.get("loader"), manifest.get("server"), manifest.get("mesa", {}).get("vulkanWrapper")):
+            if required_path and required_path not in member_names:
+                raise SystemExit(f"Runtime archive is missing required path: {required_path}")
         regular_files = [
             item for item in archive.getmembers()
             if item.isfile() and item.name.lstrip("./") != "amphora-runtime.json"
