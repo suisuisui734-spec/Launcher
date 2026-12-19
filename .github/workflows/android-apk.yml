@@ -38,10 +38,16 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Rust for the SDK native core
-        uses: dtolnay/rust-toolchain@1.100.1
-        with:
-          targets: aarch64-linux-android
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and pinned NDK
+        run: sdkmanager "platforms;android-37" "ndk;29.0.14206865"
+
+      - name: Install the SDK-pinned Rust toolchain
+        working-directory: amphora/core
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy --target aarch64-linux-android
 
       - name: Download and validate CoreEngine runtime release
         run: |
