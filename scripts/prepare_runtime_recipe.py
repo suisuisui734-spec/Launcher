@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import tarfile
 from pathlib import Path
 
@@ -33,6 +34,7 @@ def main() -> None:
     parser.add_argument("--recipe", required=True, type=Path)
     parser.add_argument("--runtime-env", required=True, type=Path)
     parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--assets-dir", required=True, type=Path)
     args = parser.parse_args()
 
     env = read_env(args.runtime_env)
@@ -129,11 +131,14 @@ def main() -> None:
     recipe["fixes"] = []
 
     args.recipe.write_text(json.dumps(recipe, indent=2) + "\n", encoding="utf-8")
+    args.assets_dir.mkdir(parents=True, exist_ok=True)
+    bundled_archive = args.assets_dir / f"{env['RUNTIME_NAME']}.tar.xz"
+    shutil.copyfile(args.archive, bundled_archive)
     print(
         "COREENGINE_RECIPE_OK "
         f"name={env['RUNTIME_NAME']} sha256={actual_hash} "
         f"archive={args.archive.stat().st_size} files={file_count} bytes={byte_count} "
-        f"vulkan_wrapper={wrapper}"
+        f"vulkan_wrapper={wrapper} bundled_asset={bundled_archive.name}"
     )
 
 
